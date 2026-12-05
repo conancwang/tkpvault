@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Codebook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: deadpan secret-agent terminal guarding two friends' inside jokes
+   IDEA: a locked green-phosphor CRT that interrogates you, then decrypts a codebook
+   PICTURE: the terminal itself: boot log, a typed question, a blinking prompt, then the decoded list
+   COLOUR and TYPE: pure black, phosphor green, dim green, one alarm red; VT323 for the screen voice, IBM Plex Mono for reading
+   LAYOUT: one 760px column; question in the upper third; codebook = add bar, grep, list */
+:root{color-scheme:dark;--bg:#000;--ink:#46ff8a;--dim:#2a9d58;--faint:#0e3d22;--red:#ff4a4a;--txt:#c8ffd9}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;overflow-x:clip;text-shadow:0 0 5px rgba(70,255,138,.3)}
+.vt{font-family:VT323,"IBM Plex Mono",monospace;font-weight:400}
+.crt{position:fixed;inset:0;pointer-events:none;z-index:50;background:repeating-linear-gradient(0deg,rgba(0,0,0,.3) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.8));animation:flick 7s infinite}
+@keyframes flick{0%,100%{opacity:1}47%{opacity:.9}49%{opacity:1}}
+::selection{background:var(--ink);color:#000}
+.wrap{max-width:760px;margin:0 auto;padding:clamp(28px,9vh,96px) max(5vw,18px) 56px}
+input,button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.hide{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="crt" aria-hidden="true"></div>
+
+<section id="gate" class="wrap">
+<style>
+#gate{min-height:100vh}
+.log{color:var(--dim);font:clamp(13px,3.4vw,15px)/1.7 "IBM Plex Mono",monospace;white-space:pre-wrap;margin:0 0 32px;min-height:8.5em}
+.log b{color:var(--ink);font-weight:500}
+.q{font-size:clamp(44px,10vw,76px);line-height:1;margin:0 0 20px;min-height:1em;text-shadow:0 0 14px rgba(70,255,138,.6)}
+.cur::after{content:"\2588";animation:blink 1s steps(1) infinite;margin-left:4px;font-size:.8em}
+@keyframes blink{50%{opacity:0}}
+.line{display:flex;align-items:center;gap:12px;border-bottom:1px dashed var(--dim);font-size:clamp(26px,5vw,34px)}
+.line>span{flex:none}
+.line input{flex:1;width:100%;background:transparent;border:0;outline:0;font-family:VT323,monospace;font-size:inherit;color:var(--ink);caret-color:var(--ink);padding:6px 0;min-height:48px;text-shadow:inherit}
+.line:focus-within{border-bottom-style:solid;border-color:var(--ink)}
+.msg{min-height:2.6em;margin-top:16px;font-size:clamp(22px,4.4vw,28px);line-height:1.15;white-space:pre-line}
+.msg.no{color:var(--red);text-shadow:0 0 10px rgba(255,74,74,.6)}
+.hint{color:var(--dim);font-size:13px;margin-top:6px}
+.shake{animation:shake .35s}
+@keyframes shake{20%,60%{transform:translateX(-9px)}40%,80%{transform:translateX(9px)}}
+</style>
+<pre class="log" id="log"></pre>
+<h1 class="q vt" id="q" aria-live="polite"></h1>
+<form class="line vt hide" id="form" autocomplete="off">
+  <span aria-hidden="true">&gt;</span>
+  <label for="pw" class="sr">Your answer</label>
+  <input id="pw" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" enterkeyhint="go">
+</form>
+<div class="msg vt" id="msg" aria-live="assertive"></div>
+<div class="hint" id="hint">tap or press any key to skip</div>
+</section>
+
+<main id="book" class="wrap hide">
+<style>
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--dim);padding-bottom:14px}
+.top h2{font-size:clamp(46px,9vw,68px);line-height:1;margin:0;text-shadow:0 0 14px rgba(70,255,138,.55)}
+.sub{color:var(--dim);font-size:14px;margin:6px 0 0}
+.btn{background:transparent;border:1px solid var(--dim);padding:8px 16px;min-height:44px;cursor:pointer;font-size:15px;text-shadow:none;white-space:nowrap}
+.btn:hover{background:var(--ink);color:#000;border-color:var(--ink)}
+.btn.solid{background:var(--ink);color:#000;border-color:var(--ink)}
+.btn.solid:hover{background:var(--txt)}
+.btn.red{border-color:var(--red);color:var(--red)}
+.btn.red:hover{background:var(--red);color:#000}
+.add{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) auto;gap:10px;margin:24px 0 6px}
+.fld{background:#03110a;border:1px solid var(--faint);padding:10px 12px;min-height:44px;font-size:16px;color:var(--txt);caret-color:var(--ink);width:100%}
+.fld::placeholder{color:var(--dim);opacity:1}
+.fld:focus{border-color:var(--ink);outline:0;box-shadow:0 0 0 1px var(--ink)}
+.note{min-height:1.6em;font-size:14px;color:var(--dim)}
+.note.no{color:var(--red)}
+.grep{display:flex;align-items:center;gap:10px;margin:14px 0 0;color:var(--dim)}
+.grep span{flex:none;font-size:14px}
+@media(max-width:600px){.add{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="top">
+  <div>
+    <h2 class="vt">CODEBOOK</h2>
+    <p class="sub" id="count">decrypting…</p>
+  </div>
+  <button class="btn" id="lock" type="button">lock</button>
+</header>
+
+<form class="add" id="add" autocomplete="off">
+  <label class="sr" for="nc">New code</label>
+  <input class="fld" id="nc" placeholder="code (e.g. bolap)" maxlength="40" spellcheck="false" autocapitalize="off">
+  <label class="sr" for="nm">What it means</label>
+  <input class="fld" id="nm" placeholder="what it means" maxlength="300" spellcheck="false" autocapitalize="off">
+  <button class="btn solid" type="submit">+ add</button>
+</form>
+<div class="note" id="note" aria-live="polite"></div>
+
+<div class="grep">
+  <span aria-hidden="true">&gt; grep</span>
+  <label class="sr" for="grep">Search codes</label>
+  <input class="fld" id="grep" type="search" placeholder="search codes or meanings" spellcheck="false" autocapitalize="off">
+</div>
+
+<style>
+.list{list-style:none;margin:10px 0 0;padding:0}
+.row{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) auto;gap:4px 18px;align-items:baseline;padding:14px 6px;border-bottom:1px dashed var(--faint)}
+.row:hover{background:linear-gradient(90deg,rgba(70,255,138,.07),transparent 80%)}
+.code{font-family:VT323,monospace;font-size:34px;line-height:1;overflow-wrap:anywhere;text-shadow:0 0 9px rgba(70,255,138,.5)}
+.mean{color:var(--txt);overflow-wrap:anywhere}
+.mean::before{content:"= ";color:var(--dim)}
+.mini{background:none;border:0;color:var(--dim);cursor:pointer;min-height:44px;min-width:44px;padding:0 8px;font-size:14px;text-shadow:none}
+.mini:hover{color:var(--ink);text-decoration:underline}
+.row.ed{grid-template-columns:minmax(0,1fr);background:rgba(70,255,138,.05)}
+.edit{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr);gap:10px}
+.edit .bar{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.warn{color:var(--red);margin-right:6px}
+.empty{color:var(--dim);padding:30px 6px}
+.status{margin-top:30px;color:var(--dim);font-size:13px;display:flex;gap:9px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
+.dot.ok{background:var(--ink);box-shadow:0 0 8px var(--ink)}
+.dot.bad{background:var(--red);box-shadow:0 0 8px var(--red)}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr) auto}.row .mean{grid-column:1/-1;grid-row:2}.edit{grid-template-columns:minmax(0,1fr)}}
+</style>
+<ul class="list" id="list" aria-live="polite"></ul>
+<div class="status"><span class="dot" id="dot"></span><span id="stat">connecting to the vault…</span></div>
+</main>
+
+<script type="module">
+/* ============ 1. PASTE YOUR FIREBASE CONFIG HERE ============
+   Firebase console → ⚙ Project settings → Your apps → Web app → firebaseConfig */
+const firebaseConfig = {
+  apiKey: "AIzaSyDfQ9fIvhzCHaeOWvdDZB50oDw4CfBOPuo",
+  authDomain: "code-dictionary-44b37.firebaseapp.com",
+  projectId: "code-dictionary-44b37",
+  storageBucket: "code-dictionary-44b37.firebasestorage.app",
+  messagingSenderId: "775055908245",
+  appId: "1:775055908245:web:2bc36864b2bc3c6ca62a9c"
+};
+/* =============================================================
+   The password is never stored anywhere. The vault's ID in Firestore is
+   SHA-256("codebook-v1:" + answer), lowercased, punctuation and extra spaces removed.
+   Right answer → that vault exists → you're in. To change the question, edit QUESTION. */
+const QUESTION = "What is bolap?";
+const SALT = "codebook-v1:";
+const SDK = "https://www.gstatic.com/firebasejs/12.19.0/";
+
+const $=id=>document.getElementById(id);
+const RM=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const norm=s=>String(s).toLowerCase().replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ").trim();
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+const gate=$("gate"),book=$("book"),form=$("form"),pw=$("pw"),msg=$("msg"),q=$("q");
+
+/* ---------- firebase ---------- */
+const configured=typeof firebaseConfig.projectId==="string"&&firebaseConfig.projectId!==""&&!/PASTE/i.test(firebaseConfig.projectId);
+let fs=null,db=null;
+const linkUp=(async()=>{
+  if(!configured)return"no config";
+  try{const app=await import(SDK+"firebase-app.js");fs=await import(SDK+"firebase-firestore.js");db=fs.getFirestore(app.initializeApp(firebaseConfig));return"ok"}
+  catch(e){console.error(e);return"failed"}
+})();
+
+/* ---------- gate ---------- */
+let skip=RM,ready=false,tries=0,busy=false;
+async function type(node,text,ms){let i=0;while(i<text.length){if(skip){node.textContent+=text.slice(i);return}node.textContent+=text[i++];await sleep(ms)}}
+const BOOT=[["CODEBOOK // restricted terminal",null],["> establishing secure link",()=>linkUp],["> masking location","ok"],["> scanning for snitches","none found"],["> identity check","required"]];
+async function boot(){
+  const log=$("log");
+  for(const [t,res] of BOOT){
+    const line=document.createElement("div");log.append(line);
+    const s=document.createElement("span");line.append(s);
+    await type(s,res?t+" "+".".repeat(Math.max(3,29-t.length))+" ":t,18);
+    if(res){
+      if(!skip)await sleep(220);
+      const r=typeof res==="function"?await res():res;
+      const b=document.createElement("b");b.textContent=r;
+      if(r==="no config"||r==="failed")b.style.color="var(--red)";
+      line.append(b);
+    }
+    if(!skip)await sleep(140);
+  }
+  if(!skip)await sleep(350);
+  q.classList.add("cur");
+  await type(q,QUESTION,85);
+  if(!skip)await sleep(300);
+  q.classList.remove("cur");
+  form.classList.remove("hide");$("hint").classList.add("hide");
+  ready=true;pw.focus({preventScroll:true});
+}
+const skipIt=()=>{if(!ready)skip=true};
+gate.addEventListener("pointerdown",skipIt);
+document.addEventListener("keydown",skipIt);
+
+const NOPE=["ACCESS DENIED","nope. try again.","wrong. who sent you?","ACCESS DENIED\nincident logged","not even close.","intruder alert"];
+function deny(text){
+  if(!text)tries++;
+  msg.className="msg vt no";
+  msg.textContent=text||NOPE[(tries-1)%NOPE.length]+(tries>2?`\nattempt ${tries}`:"");
+  form.classList.remove("shake");void form.offsetWidth;form.classList.add("shake");
+  if(!text)pw.value="";
+}
+form.addEventListener("submit",async e=>{
+  e.preventDefault();
+  if(busy)return;
+  const v=norm(pw.value);if(!v)return;
+  const link=await linkUp;
+  if(link==="no config"){deny("VAULT NOT CONFIGURED\npaste your firebase config into index.html");return}
+  if(link!=="ok"){deny("can't reach the vault.\ncheck your connection.");return}
+  busy=true;msg.className="msg vt";msg.textContent="verifying…";
+  try{
+    const id=await sha(SALT+v);
+    const snap=await fs.getDoc(fs.doc(db,"vaults",id));
+    busy=false;
+    if(snap.exists())grant(id);else deny();
+  }catch(err){
+    busy=false;console.error(err);
+    deny(err&&err.code==="permission-denied"?"VAULT LOCKED BY RULES\npublish firestore.rules in firebase":"can't reach the vault.\ntry again.");
+  }
+});
+async function grant(id){
+  vid=id;pw.disabled=true;tries=0;
+  msg.className="msg vt";msg.textContent="ACCESS GRANTED";
+  listen();
+  if(!RM){
+    await sleep(450);
+    for(let i=0;i<=14;i++){msg.textContent="ACCESS GRANTED\ndecrypting ["+"#".repeat(i)+"·".repeat(14-i)+"]";await sleep(55)}
+    await sleep(250);
+  }
+  gate.classList.add("hide");book.classList.remove("hide");window.scrollTo(0,0);
+  shown=true;render();
+}
+$("lock").addEventListener("click",()=>{
+  if(unsub){unsub();unsub=null}
+  vid=null;items=[];mode="loading";shown=false;revealed=false;editing=null;draft=null;confirmDel=null;
+  $("list").innerHTML="";note("");
+  book.classList.add("hide");gate.classList.remove("hide");
+  pw.disabled=false;pw.value="";msg.textContent="";msg.className="msg vt";
+  window.scrollTo(0,0);pw.focus({preventScroll:true});
+});
+
+/* ---------- codebook ---------- */
+let vid=null,unsub=null,mode="loading",shown=false,revealed=false;
+let items=[],editing=null,confirmDel=null,draft=null;
+const status=(cls,t)=>{$("dot").className="dot "+cls;$("stat").textContent=t};
+const note=(t,bad)=>{$("note").textContent=t;$("note").className="note"+(bad?" no":"")};
+const codesCol=()=>fs.collection(db,"vaults",vid,"codes");
+
+function listen(){
+  mode="loading";status("","connecting to the vault…");
+  const timer=setTimeout(()=>{if(mode==="loading")status("bad","can't reach the vault yet…")},10000);
+  unsub=fs.onSnapshot(codesCol(),{includeMetadataChanges:true},s=>{
+    if(s.metadata.fromCache&&s.empty&&!items.length){status("","syncing…");return}
+    clearTimeout(timer);mode="live";
+    status(s.metadata.fromCache?"bad":"ok",s.metadata.fromCache?"offline · showing last synced copy":"vault synced");
+    items=s.docs.map(d=>{const x=d.data()||{};return{id:d.id,code:String(x.code??d.id),meaning:String(x.meaning??""),added:Number(x.added)||0}});
+    render();
+  },err=>{clearTimeout(timer);console.error(err);if(mode==="loading")mode="err";status("bad",err&&err.code==="permission-denied"?"vault rules are blocking reads":"lost the vault connection");render()});
+}
+
+const row=x=>`<li class="row" data-id="${esc(x.id)}"><span class="code">${esc(x.code)}</span><span class="mean">${esc(x.meaning)}</span><span><button class="mini" type="button" data-act="edit" aria-label="Edit ${esc(x.code)}">edit</button></span></li>`;
+const editRow=x=>`<li class="row ed" data-id="${esc(x.id)}"><div class="edit">
+<input class="fld" data-f="code" value="${esc(draft.code)}" aria-label="Code" maxlength="40" spellcheck="false" autocapitalize="off">
+<input class="fld" data-f="meaning" value="${esc(draft.meaning)}" aria-label="Meaning" maxlength="300" spellcheck="false" autocapitalize="off">
+<div class="bar">${confirmDel===x.id
+ ?`<span class="warn">burn this code for good?</span><button class="btn red" type="button" data-act="del-yes">yes, burn it</button><button class="btn" type="button" data-act="del-no">keep it</button>`
+ :`<button class="btn solid" type="button" data-act="save">save</button><button class="btn" type="button" data-act="cancel">cancel</button><button class="btn red" type="button" data-act="del">delete</button>`}</div></div></li>`;
+
+function render(){
+  const n=items.length;
+  $("count").textContent=mode==="loading"?"decrypting…":`${n} ${n===1?"entry":"entries"} · classified`;
+  const f=norm($("grep").value);
+  const list=items.slice().sort((a,b)=>a.code.localeCompare(b.code,undefined,{sensitivity:"base"}));
+  const vis=f?list.filter(x=>norm(x.code+" "+x.meaning).includes(f)):list;
+  if(!vis.length){
+    $("list").innerHTML=`<li class="empty">${n?"no codes match that.":mode==="loading"?"decrypting…":mode==="err"?"couldn't open the vault.":"codebook is empty. add your first code above."}</li>`;return;
+  }
+  $("list").innerHTML=vis.map(x=>x.id===editing&&draft?editRow(x):row(x)).join("");
+  if(shown&&!revealed&&mode==="live"){revealed=true;scramble()}
+}
+function scramble(){
+  if(RM)return;
+  const G="!<>-_\\/[]{}=+*^?#01";
+  document.querySelectorAll("#list .code,#list .mean").forEach(el=>{
+    const t=el.textContent,n=14+(Math.random()*16|0);let f=0;
+    const tick=setInterval(()=>{f++;const k=Math.floor(t.length*f/n);
+      el.textContent=t.slice(0,k)+t.slice(k).replace(/\S/g,()=>G[Math.random()*G.length|0]);
+      if(f>=n){clearInterval(tick);el.textContent=t}},38);
+  });
+}
+
+async function write(id,data){
+  if(!vid){note("the vault is locked.",1);return false}
+  try{
+    if(id)await fs.setDoc(fs.doc(codesCol(),id),data);
+    else await fs.addDoc(codesCol(),data);
+    return true;
+  }catch(e){fail(e);return false}
+}
+async function remove(id){
+  try{await fs.deleteDoc(fs.doc(codesCol(),id));return true}catch(e){fail(e);return false}
+}
+function fail(e){
+  console.error(e);
+  if(e&&e.code==="permission-denied")note("the vault rejected that. codes max 40 characters, meanings max 300.",1);
+  else note("couldn't reach the vault. try again in a sec.",1);
+}
+const taken=(code,except)=>items.some(x=>x.id!==except&&norm(x.code)===norm(code));
+
+$("add").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const code=$("nc").value.trim(),meaning=$("nm").value.trim();
+  if(!code||!meaning){note("need both a code and what it means.",1);(code?$("nm"):$("nc")).focus();return}
+  if(taken(code)){note(`"${code}" is already in the codebook. edit that one instead.`,1);return}
+  $("nc").value="";$("nm").value="";$("nc").focus();
+  if(await write(null,{code,meaning,added:Date.now()}))note(`encrypted: ${code}`);
+  else{$("nc").value=code;$("nm").value=meaning}
+});
+$("grep").addEventListener("input",render);
+
+$("list").addEventListener("click",async e=>{
+  const b=e.target.closest("button[data-act]");if(!b)return;
+  const id=b.closest(".row").dataset.id,x=items.find(i=>i.id===id),a=b.dataset.act;
+  if(!x)return;
+  if(a==="edit"){editing=id;confirmDel=null;draft={code:x.code,meaning:x.meaning};render();const i=$("list").querySelector(".ed .fld");if(i)i.focus()}
+  else if(a==="cancel"){editing=null;draft=null;render()}
+  else if(a==="del"){confirmDel=id;render()}
+  else if(a==="del-no"){confirmDel=null;render()}
+  else if(a==="del-yes"){editing=null;draft=null;confirmDel=null;if(await remove(id))note(`burned: ${x.code}`);render()}
+  else if(a==="save")save(x);
+});
+$("list").addEventListener("input",e=>{const f=e.target.dataset.f;if(f&&draft)draft[f]=e.target.value});
+$("list").addEventListener("keydown",e=>{
+  if(!e.target.dataset.f||!editing)return;
+  if(e.key==="Enter"){e.preventDefault();const x=items.find(i=>i.id===editing);if(x)save(x)}
+  else if(e.key==="Escape"){editing=null;draft=null;render()}
+});
+async function save(x){
+  const code=draft.code.trim(),meaning=draft.meaning.trim();
+  if(!code||!meaning){note("a code needs both parts.",1);return}
+  if(taken(code,x.id)){note(`"${code}" is already in the codebook.`,1);return}
+  editing=null;draft=null;render();
+  if(code===x.code&&meaning===x.meaning)return;
+  if(await write(x.id,{code,meaning,added:x.added||Date.now()}))note(`updated: ${code}`);
+}
+
+boot();
+</script>
+</body>
+</html>
